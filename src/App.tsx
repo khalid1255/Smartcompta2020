@@ -4,7 +4,7 @@ import { supabase } from './lib/supabase'
 import {
   Activity, ArrowDownRight, ArrowUpRight, Bell, BookOpen, BriefcaseBusiness,
   CalendarDays, ChevronDown, CircleHelp, FileCheck2, FileText, LayoutDashboard,
-  Menu, Search, Settings, ShieldCheck, Users, Wallet, X, UserPlus, Plus
+  Menu, Search, Settings, ShieldCheck, Users, Wallet, X, UserPlus, Plus, Copy
 } from 'lucide-react'
 
 const navigation = [
@@ -31,6 +31,12 @@ function App() {
   const [loginPassword, setLoginPassword] = useState('')
   const [loginError, setLoginError] = useState('')
   const [loginBusy, setLoginBusy] = useState(false)
+  const [loginMode, setLoginMode] = useState<'cabinet' | 'client'>('cabinet')
+  const [loginIf, setLoginIf] = useState('')
+  const [loginClientCode, setLoginClientCode] = useState('')
+  const [portalClient, setPortalClient] = useState<{name:string; if_number:string | null; ice:string | null; address:string | null; phone:string | null; email:string | null} | null>(null)
+  const [portalError, setPortalError] = useState('')
+  const [accessCredentials, setAccessCredentials] = useState<{client_name:string; if_number:string; access_code:string} | null>(null)
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => { setSession(data.session); setAuthLoading(false) })
     const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => setSession(nextSession))
@@ -42,6 +48,22 @@ function App() {
     setLoginBusy(true)
     const { error } = await supabase.auth.signInWithPassword({ email: loginEmail.trim(), password: loginPassword })
     if (error) setLoginError('Adresse e-mail ou mot de passe incorrect. Vérifiez vos identifiants.')
+    setLoginBusy(false)
+  }
+  const handleClientLogin = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    setLoginError('')
+    const normalizedIf = loginIf.replace(/\\s+/g, '')
+    if (!/^[0-9]{1,20}$/.test(normalizedIf)) {
+      setLoginError('Veuillez saisir un IF valide.')
+      return
+    }
+    setLoginBusy(true)
+    const { error } = await supabase.auth.signInWithPassword({
+      email: `if-${normalizedIf}@clients.smartcompta.app`,
+      password: loginClientCode,
+    })
+    if (error) setLoginError('IF ou code d’accès incorrect. Vérifiez vos identifiants.')
     setLoginBusy(false)
   }
   const [active, setActive] = useState('Tableau de bord')
@@ -56,7 +78,20 @@ function App() {
   const [clientSearch, setClientSearch] = useState('')
 
   useEffect(() => {
-    if (!session?.user.id) { setClients([]); return }
+    if (session?.user.app_metadata?.account_type !== 'client') { setPortalClient(null); setPortalError(''); return }
+    let active = true
+    const loadPortalClient = async () => {
+      const { data, error } = await supabase.from('clients').select('name,if_number,ice,address,phone,email').eq('client_user_id', session.user.id).maybeSingle()
+      if (!active) return
+      if (error || !data) setPortalError('Impossible de charger votre espace. Contactez le cabinet SMART COMPTA.')
+      else setPortalClient(data)
+    }
+    void loadPortalClient()
+    return () => { active = false }
+  }, [session?.user.id, session?.user.app_metadata?.account_type])
+
+  useEffect(() => {
+    if (!session?.user.id || session.user.app_metadata?.account_type === 'client') { setClients([]); return }
     let active = true
     const loadClients = async () => {
       setClientsLoading(true)
@@ -85,20 +120,35 @@ function App() {
       address: clientForm.address.trim() || null,
       phone: clientForm.phone.trim() || null,
       email: clientForm.email.trim() || null,
-    }).select('id,name,type,ice,phone,email').single()
-    setClientsSaving(false)
+    }).select('id,name,type,if_number,ice,address,phone,email').single()
     if (error) {
+      setClientsSaving(false)
       setClientsError('Échec de l’enregistrement du client. Vérifiez les champs et réessayez.')
       return
     }
     setClients(current => [data as Client, ...current])
     setClientForm({name:'', type:'Société', if_number:'', ice:'', address:'', phone:'', email:''})
     setClientModal(false)
+    if (data.type === 'Société') {
+      const { data: credentials, error: accessError } = await supabase.functions.invoke('create-client-access', { body: { client_id: data.id } })
+      if (accessError || !credentials?.success) {
+        setClientsError(credentials?.error || accessError?.message || 'Le client a été enregistré, mais la création de son accès a échoué. Vérifiez son IF puis contactez le support.')
+      } else {
+        setAccessCredentials(credentials)
+      }
+    }
+    setClientsSaving(false)
   }
 
   if (authLoading) return <div className="auth-screen"><div className="auth-card"><div className="brand-mark auth-mark">SC</div><h1>SMART COMPTA</h1><p>Vérification de votre session sécurisée…</p></div></div>
   if (!session) return (
-    <div className="auth-screen"><section className="auth-card"><div className="brand-mark auth-mark">SC</div><p className="auth-eyebrow">ESPACE CABINET</p><h1>SMART COMPTA</h1><p className="auth-subtitle">Connectez-vous à votre espace de gestion.</p><form onSubmit={handleLogin}><label>Adresse e-mail<input type="email" required autoComplete="username" value={loginEmail} onChange={e => setLoginEmail(e.target.value)} placeholder="Votre adresse e-mail" /></label><label>Mot de passe<input type="password" required autoComplete="current-password" value={loginPassword} onChange={e => setLoginPassword(e.target.value)} placeholder="Votre mot de passe" /></label>{loginError && <p className="auth-error" role="alert">{loginError}</p>}<button className="primary-button auth-submit" type="submit" disabled={loginBusy}>{loginBusy ? 'Connexion…' : 'Se connecter'}</button></form><p className="auth-footnote">Accès réservé aux utilisateurs autorisés.</p></section></div>
+    <div className="auth-screen"><section className="auth-card"><div className="brand-mark auth-mark">SC</div><p className="auth-eyebrow">{loginMode === 'cabinet' ? 'ESPACE CABINET' : 'ESPACE CLIENT'}</p><h1>SMART COMPTA</h1><p className="auth-subtitle">Accédez à votre espace sécurisé.</p>
+      <div className="login-switch"><button type="button" className={loginMode === 'cabinet' ? 'selected' : ''} onClick={() => {setLoginMode('cabinet');setLoginError('')}}>Cabinet</button><button type="button" className={loginMode === 'client' ? 'selected' : ''} onClick={() => {setLoginMode('client');setLoginError('')}}>Client</button></div>
+      {loginMode === 'cabinet' ? <form onSubmit={handleLogin}><label>Adresse e-mail<input type="email" required autoComplete="username" value={loginEmail} onChange={e => setLoginEmail(e.target.value)} placeholder="Votre adresse e-mail" /></label><label>Mot de passe<input type="password" required autoComplete="current-password" value={loginPassword} onChange={e => setLoginPassword(e.target.value)} placeholder="Votre mot de passe" /></label>{loginError && <p className="auth-error" role="alert">{loginError}</p>}<button className="primary-button auth-submit" type="submit" disabled={loginBusy}>{loginBusy ? 'Connexion…' : 'Se connecter'}</button></form> : <form onSubmit={handleClientLogin}><label>Identifiant fiscal (IF)<input inputMode="numeric" required autoComplete="username" value={loginIf} onChange={e => setLoginIf(e.target.value)} placeholder="Votre IF" /></label><label>Code d’accès<input type="password" required autoComplete="current-password" value={loginClientCode} onChange={e => setLoginClientCode(e.target.value)} placeholder="Code fourni par le cabinet" /></label>{loginError && <p className="auth-error" role="alert">{loginError}</p>}<button className="primary-button auth-submit" type="submit" disabled={loginBusy}>{loginBusy ? 'Connexion…' : 'Accéder à mon espace'}</button></form>}
+      <p className="auth-footnote">Accès réservé aux utilisateurs autorisés.</p></section></div>
+  )
+  if (session.user.app_metadata?.account_type === 'client') return (
+    <div className="auth-screen"><section className="auth-card client-portal-card"><div className="brand-mark auth-mark">SC</div><p className="auth-eyebrow">ESPACE CLIENT SÉCURISÉ</p><h1>{portalClient?.name || 'Mon entreprise'}</h1><p className="auth-subtitle">Bienvenue dans votre espace SMART COMPTA.</p>{portalError && <p className="auth-error">{portalError}</p>}{portalClient && <div className="portal-details"><div><span>Identifiant fiscal</span><strong>{portalClient.if_number || '—'}</strong></div><div><span>ICE</span><strong>{portalClient.ice || '—'}</strong></div><div><span>Adresse</span><strong>{portalClient.address || '—'}</strong></div><div><span>Téléphone</span><strong>{portalClient.phone || '—'}</strong></div><div><span>Email</span><strong>{portalClient.email || '—'}</strong></div></div>}<p className="portal-coming">Vos documents et le suivi de vos dossiers seront disponibles ici progressivement.</p><button className="cancel-button portal-logout" onClick={() => supabase.auth.signOut()}>Se déconnecter</button></section></div>
   )
   return (
     <div className="app-shell">
@@ -185,7 +235,8 @@ function App() {
           ) : <section className="panel coming-soon"><div className="empty-icon"><Settings size={24}/></div><h2>{active}</h2><p>Cette rubrique sera activée progressivement.</p></section>}
           <footer>© 2026 SMART COMPTA <span>Plateforme de gestion comptable et administrative</span></footer>
         </div>
-        {clientModal && <div className="modal-backdrop" onMouseDown={e => {if (e.target === e.currentTarget) setClientModal(false)}}><section className="client-modal" role="dialog" aria-modal="true" aria-labelledby="client-modal-title"><div className="modal-heading"><div><h2 id="client-modal-title">Ajouter un client</h2><p>Renseignez les informations principales.</p></div><button className="icon-button" onClick={() => setClientModal(false)} aria-label="Fermer"><X size={20}/></button></div><form onSubmit={saveClient}><label>Nom / Raison sociale *<input required autoFocus value={clientForm.name} onChange={e => setClientForm({...clientForm,name:e.target.value})} placeholder="Nom du client ou de l’entreprise"/></label><label>Type de client<select value={clientForm.type} onChange={e => setClientForm({...clientForm,type:e.target.value})}><option>Société</option><option>Personne physique</option></select></label><label>Identifiant fiscal (IF)<input value={clientForm.if_number} onChange={e => setClientForm({...clientForm,if_number:e.target.value})} placeholder="Identifiant fiscal"/></label><label>ICE<input value={clientForm.ice} onChange={e => setClientForm({...clientForm,ice:e.target.value})} placeholder="Identifiant commun de l’entreprise"/></label><label>Adresse<input value={clientForm.address} onChange={e => setClientForm({...clientForm,address:e.target.value})} placeholder="Adresse complète de l’entreprise"/></label><div className="form-two-cols"><label>Téléphone<input value={clientForm.phone} onChange={e => setClientForm({...clientForm,phone:e.target.value})} placeholder="06..."/></label><label>Email<input type="email" value={clientForm.email} onChange={e => setClientForm({...clientForm,email:e.target.value})} placeholder="client@email.com"/></label></div><div className="modal-actions"><button type="button" className="cancel-button" onClick={() => setClientModal(false)}>Annuler</button><button type="submit" className="primary-button" disabled={clientsSaving}><Plus size={16}/> {clientsSaving ? 'Enregistrement…' : 'Ajouter le client'}</button></div></form></section></div>}
+        {accessCredentials && <div className="modal-backdrop"><section className="client-modal credentials-modal" role="dialog" aria-modal="true" aria-labelledby="credentials-title"><div className="modal-heading"><div><h2 id="credentials-title">Accès client créé</h2><p>Transmettez ces identifiants au responsable de l’entreprise.</p></div><button className="icon-button" onClick={() => setAccessCredentials(null)} aria-label="Fermer"><X size={20}/></button></div><div className="credential-field"><span>Entreprise</span><strong>{accessCredentials.client_name}</strong></div><div className="credential-field"><span>Identifiant fiscal (IF)</span><strong>{accessCredentials.if_number}</strong></div><div className="credential-field"><span>Code d’accès</span><strong className="access-code">{accessCredentials.access_code}</strong></div><p className="session-warning">Important : copiez et transmettez ce code maintenant. Il ne sera plus affiché après la fermeture de cette fenêtre.</p><div className="modal-actions"><button className="primary-button" onClick={() => navigator.clipboard.writeText(`IF : ${accessCredentials.if_number}\\nCode d’accès : ${accessCredentials.access_code}`)}><Copy size={16}/> Copier les identifiants</button><button className="cancel-button" onClick={() => setAccessCredentials(null)}>Terminer</button></div></section></div>}
+        {clientModal && <div className="modal-backdrop" onMouseDown={e => {if (e.target === e.currentTarget) setClientModal(false)}}><section className="client-modal" role="dialog" aria-modal="true" aria-labelledby="client-modal-title"><div className="modal-heading"><div><h2 id="client-modal-title">Ajouter un client</h2><p>Renseignez les informations principales.</p></div><button className="icon-button" onClick={() => setClientModal(false)} aria-label="Fermer"><X size={20}/></button></div><form onSubmit={saveClient}><label>Nom / Raison sociale *<input required autoFocus value={clientForm.name} onChange={e => setClientForm({...clientForm,name:e.target.value})} placeholder="Nom du client ou de l’entreprise"/></label><label>Type de client<select value={clientForm.type} onChange={e => setClientForm({...clientForm,type:e.target.value})}><option>Société</option><option>Personne physique</option></select></label><label>Identifiant fiscal (IF){clientForm.type === 'Société' ? ' *' : ''}<input required={clientForm.type === 'Société'} inputMode="numeric" value={clientForm.if_number} onChange={e => setClientForm({...clientForm,if_number:e.target.value})} placeholder="Identifiant fiscal"/></label><label>ICE<input value={clientForm.ice} onChange={e => setClientForm({...clientForm,ice:e.target.value})} placeholder="Identifiant commun de l’entreprise"/></label><label>Adresse<input value={clientForm.address} onChange={e => setClientForm({...clientForm,address:e.target.value})} placeholder="Adresse complète de l’entreprise"/></label><div className="form-two-cols"><label>Téléphone<input value={clientForm.phone} onChange={e => setClientForm({...clientForm,phone:e.target.value})} placeholder="06..."/></label><label>Email<input type="email" value={clientForm.email} onChange={e => setClientForm({...clientForm,email:e.target.value})} placeholder="client@email.com"/></label></div><div className="modal-actions"><button type="button" className="cancel-button" onClick={() => setClientModal(false)}>Annuler</button><button type="submit" className="primary-button" disabled={clientsSaving}><Plus size={16}/> {clientsSaving ? 'Enregistrement…' : 'Ajouter le client'}</button></div></form></section></div>}
       </main>
     </div>
   )
