@@ -1,4 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import type { Session } from '@supabase/supabase-js'
+import { supabase } from './lib/supabase'
 import {
   Activity, ArrowDownRight, ArrowUpRight, Bell, BookOpen, BriefcaseBusiness,
   CalendarDays, ChevronDown, CircleHelp, FileCheck2, FileText, LayoutDashboard,
@@ -23,6 +25,25 @@ const tasks = [
 ]
 
 function App() {
+  const [session, setSession] = useState<Session | null>(null)
+  const [authLoading, setAuthLoading] = useState(true)
+  const [loginEmail, setLoginEmail] = useState('')
+  const [loginPassword, setLoginPassword] = useState('')
+  const [loginError, setLoginError] = useState('')
+  const [loginBusy, setLoginBusy] = useState(false)
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => { setSession(data.session); setAuthLoading(false) })
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => setSession(nextSession))
+    return () => listener.subscription.unsubscribe()
+  }, [])
+  const handleLogin = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    setLoginError('')
+    setLoginBusy(true)
+    const { error } = await supabase.auth.signInWithPassword({ email: loginEmail.trim(), password: loginPassword })
+    if (error) setLoginError('Adresse e-mail ou mot de passe incorrect. Vérifiez vos identifiants.')
+    setLoginBusy(false)
+  }
   const [active, setActive] = useState('Tableau de bord')
   const [menuOpen, setMenuOpen] = useState(false)
   const [clientModal, setClientModal] = useState(false)
@@ -36,6 +57,10 @@ function App() {
     setClientModal(false)
   }
 
+  if (authLoading) return <div className="auth-screen"><div className="auth-card"><div className="brand-mark auth-mark">SC</div><h1>SMART COMPTA</h1><p>Vérification de votre session sécurisée…</p></div></div>
+  if (!session) return (
+    <div className="auth-screen"><section className="auth-card"><div className="brand-mark auth-mark">SC</div><p className="auth-eyebrow">ESPACE CABINET</p><h1>SMART COMPTA</h1><p className="auth-subtitle">Connectez-vous à votre espace de gestion.</p><form onSubmit={handleLogin}><label>Adresse e-mail<input type="email" required autoComplete="username" value={loginEmail} onChange={e => setLoginEmail(e.target.value)} placeholder="Votre adresse e-mail" /></label><label>Mot de passe<input type="password" required autoComplete="current-password" value={loginPassword} onChange={e => setLoginPassword(e.target.value)} placeholder="Votre mot de passe" /></label>{loginError && <p className="auth-error" role="alert">{loginError}</p>}<button className="primary-button auth-submit" type="submit" disabled={loginBusy}>{loginBusy ? 'Connexion…' : 'Se connecter'}</button></form><p className="auth-footnote">Accès réservé aux utilisateurs autorisés.</p></section></div>
+  )
   return (
     <div className="app-shell">
       <aside className={`sidebar ${menuOpen ? 'sidebar-open' : ''}`}>
@@ -55,7 +80,7 @@ function App() {
         <div className="sidebar-bottom">
           <div className="help-card"><div className="help-icon"><CircleHelp size={18} /></div><strong>Besoin d’aide ?</strong><p>Retrouvez les informations et l’assistance du cabinet.</p></div>
           <button className="nav-item"><Settings size={18} /><span>Paramètres</span></button>
-          <div className="profile"><div className="avatar">SC</div><div className="profile-copy"><strong>Cabinet SMART COMPTA</strong><span>Administrateur</span></div><ChevronDown size={16} /></div>
+          <div className="profile"><div className="avatar">SC</div><div className="profile-copy"><strong>Cabinet SMART COMPTA</strong><span>{session.user.email}</span></div><button className="signout-button" onClick={() => supabase.auth.signOut()} title="Se déconnecter">Déconnexion</button></div>
         </div>
       </aside>
 
