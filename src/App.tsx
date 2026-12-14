@@ -47,12 +47,12 @@ function App() {
   const [active, setActive] = useState('Tableau de bord')
   const [menuOpen, setMenuOpen] = useState(false)
   const [clientModal, setClientModal] = useState(false)
-  type Client = {id:string; name:string; type:string; ice:string | null; phone:string | null; email:string | null}
+  type Client = {id:string; name:string; type:string; if_number:string | null; ice:string | null; address:string | null; phone:string | null; email:string | null}
   const [clients, setClients] = useState<Client[]>([])
   const [clientsLoading, setClientsLoading] = useState(false)
   const [clientsSaving, setClientsSaving] = useState(false)
   const [clientsError, setClientsError] = useState('')
-  const [clientForm, setClientForm] = useState({name:'', type:'Société', ice:'', phone:'', email:''})
+  const [clientForm, setClientForm] = useState({name:'', type:'Société', if_number:'', ice:'', address:'', phone:'', email:''})
   const [clientSearch, setClientSearch] = useState('')
 
   useEffect(() => {
@@ -61,7 +61,7 @@ function App() {
     const loadClients = async () => {
       setClientsLoading(true)
       setClientsError('')
-      const { data, error } = await supabase.from('clients').select('id,name,type,ice,phone,email').order('created_at', { ascending: false })
+      const { data, error } = await supabase.from('clients').select('id,name,type,if_number,ice,address,phone,email').order('created_at', { ascending: false })
       if (!active) return
       if (error) setClientsError('Impossible de charger les clients. Vérifiez la connexion et les autorisations Supabase.')
       else setClients((data ?? []) as Client[])
@@ -80,7 +80,9 @@ function App() {
       owner_id: session.user.id,
       name: clientForm.name.trim(),
       type: clientForm.type,
+      if_number: clientForm.if_number.trim() || null,
       ice: clientForm.ice.trim() || null,
+      address: clientForm.address.trim() || null,
       phone: clientForm.phone.trim() || null,
       email: clientForm.email.trim() || null,
     }).select('id,name,type,ice,phone,email').single()
@@ -90,7 +92,7 @@ function App() {
       return
     }
     setClients(current => [data as Client, ...current])
-    setClientForm({name:'', type:'Société', ice:'', phone:'', email:''})
+    setClientForm({name:'', type:'Société', if_number:'', ice:'', address:'', phone:'', email:''})
     setClientModal(false)
   }
 
@@ -147,8 +149,8 @@ function App() {
               <div className="clients-summary"><div><strong>{clients.length}</strong><span>Clients enregistrés</span></div><div><strong>{clients.filter(c => c.type === 'Société').length}</strong><span>Sociétés</span></div><div><strong>{clients.filter(c => c.type === 'Personne physique').length}</strong><span>Personnes physiques</span></div></div>
               <label className="client-search"><Search size={17}/><input value={clientSearch} onChange={e => setClientSearch(e.target.value)} placeholder="Rechercher par nom, ICE, téléphone..."/></label>
               {clientsError && <p className="auth-error" role="alert">{clientsError}</p>}
-              {clientsLoading ? <div className="clients-empty"><p>Chargement des clients enregistrés…</p></div> : clients.filter(c => [c.name,c.ice ?? '',c.phone ?? '',c.email ?? ''].join(' ').toLowerCase().includes(clientSearch.toLowerCase())).length > 0 ? (
-                <div className="clients-table-wrap"><table className="clients-table"><thead><tr><th>Client</th><th>Type</th><th>ICE</th><th>Téléphone</th><th>Email</th></tr></thead><tbody>{clients.filter(c => [c.name,c.ice ?? '',c.phone ?? '',c.email ?? ''].join(' ').toLowerCase().includes(clientSearch.toLowerCase())).map(c => <tr key={c.id}><td><strong>{c.name}</strong></td><td>{c.type}</td><td>{c.ice || '—'}</td><td>{c.phone || '—'}</td><td>{c.email || '—'}</td></tr>)}</tbody></table></div>
+              {clientsLoading ? <div className="clients-empty"><p>Chargement des clients enregistrés…</p></div> : clients.filter(c => [c.name,c.if_number ?? '',c.ice ?? '',c.address ?? '',c.phone ?? '',c.email ?? ''].join(' ').toLowerCase().includes(clientSearch.toLowerCase())).length > 0 ? (
+                <div className="clients-table-wrap"><table className="clients-table"><thead><tr><th>Client</th><th>Type</th><th>IF</th><th>ICE</th><th>Adresse</th><th>Téléphone</th><th>Email</th></tr></thead><tbody>{clients.filter(c => [c.name,c.ice ?? '',c.phone ?? '',c.email ?? ''].join(' ').toLowerCase().includes(clientSearch.toLowerCase())).map(c => <tr key={c.id}><td><strong>{c.name}</strong></td><td>{c.type}</td><td>{c.if_number || '—'}</td><td>{c.ice || '—'}</td><td>{c.address || '—'}</td><td>{c.phone || '—'}</td><td>{c.email || '—'}</td></tr>)}</tbody></table></div>
               ) : <div className="clients-empty"><div className="empty-icon"><Users size={25}/></div><h3>{clientSearch ? 'Aucun résultat' : 'Aucun client pour le moment'}</h3><p>{clientSearch ? 'Essayez avec un autre terme de recherche.' : 'Commencez par ajouter votre premier client au répertoire.'}</p>{!clientSearch && <button className="primary-button" onClick={() => setClientModal(true)}><Plus size={17}/> Ajouter le premier client</button>}</div>}
             </section>
           ) : active === 'Tableau de bord' ? (
@@ -183,7 +185,7 @@ function App() {
           ) : <section className="panel coming-soon"><div className="empty-icon"><Settings size={24}/></div><h2>{active}</h2><p>Cette rubrique sera activée progressivement.</p></section>}
           <footer>© 2026 SMART COMPTA <span>Plateforme de gestion comptable et administrative</span></footer>
         </div>
-        {clientModal && <div className="modal-backdrop" onMouseDown={e => {if (e.target === e.currentTarget) setClientModal(false)}}><section className="client-modal" role="dialog" aria-modal="true" aria-labelledby="client-modal-title"><div className="modal-heading"><div><h2 id="client-modal-title">Ajouter un client</h2><p>Renseignez les informations principales.</p></div><button className="icon-button" onClick={() => setClientModal(false)} aria-label="Fermer"><X size={20}/></button></div><form onSubmit={saveClient}><label>Nom / Raison sociale *<input required autoFocus value={clientForm.name} onChange={e => setClientForm({...clientForm,name:e.target.value})} placeholder="Nom du client ou de l’entreprise"/></label><label>Type de client<select value={clientForm.type} onChange={e => setClientForm({...clientForm,type:e.target.value})}><option>Société</option><option>Personne physique</option></select></label><label>ICE<input value={clientForm.ice} onChange={e => setClientForm({...clientForm,ice:e.target.value})} placeholder="Identifiant commun de l’entreprise"/></label><div className="form-two-cols"><label>Téléphone<input value={clientForm.phone} onChange={e => setClientForm({...clientForm,phone:e.target.value})} placeholder="06..."/></label><label>Email<input type="email" value={clientForm.email} onChange={e => setClientForm({...clientForm,email:e.target.value})} placeholder="client@email.com"/></label></div><div className="modal-actions"><button type="button" className="cancel-button" onClick={() => setClientModal(false)}>Annuler</button><button type="submit" className="primary-button" disabled={clientsSaving}><Plus size={16}/> {clientsSaving ? 'Enregistrement…' : 'Ajouter le client'}</button></div></form></section></div>}
+        {clientModal && <div className="modal-backdrop" onMouseDown={e => {if (e.target === e.currentTarget) setClientModal(false)}}><section className="client-modal" role="dialog" aria-modal="true" aria-labelledby="client-modal-title"><div className="modal-heading"><div><h2 id="client-modal-title">Ajouter un client</h2><p>Renseignez les informations principales.</p></div><button className="icon-button" onClick={() => setClientModal(false)} aria-label="Fermer"><X size={20}/></button></div><form onSubmit={saveClient}><label>Nom / Raison sociale *<input required autoFocus value={clientForm.name} onChange={e => setClientForm({...clientForm,name:e.target.value})} placeholder="Nom du client ou de l’entreprise"/></label><label>Type de client<select value={clientForm.type} onChange={e => setClientForm({...clientForm,type:e.target.value})}><option>Société</option><option>Personne physique</option></select></label><label>Identifiant fiscal (IF)<input value={clientForm.if_number} onChange={e => setClientForm({...clientForm,if_number:e.target.value})} placeholder="Identifiant fiscal"/></label><label>ICE<input value={clientForm.ice} onChange={e => setClientForm({...clientForm,ice:e.target.value})} placeholder="Identifiant commun de l’entreprise"/></label><label>Adresse<input value={clientForm.address} onChange={e => setClientForm({...clientForm,address:e.target.value})} placeholder="Adresse complète de l’entreprise"/></label><div className="form-two-cols"><label>Téléphone<input value={clientForm.phone} onChange={e => setClientForm({...clientForm,phone:e.target.value})} placeholder="06..."/></label><label>Email<input type="email" value={clientForm.email} onChange={e => setClientForm({...clientForm,email:e.target.value})} placeholder="client@email.com"/></label></div><div className="modal-actions"><button type="button" className="cancel-button" onClick={() => setClientModal(false)}>Annuler</button><button type="submit" className="primary-button" disabled={clientsSaving}><Plus size={16}/> {clientsSaving ? 'Enregistrement…' : 'Ajouter le client'}</button></div></form></section></div>}
       </main>
     </div>
   )
