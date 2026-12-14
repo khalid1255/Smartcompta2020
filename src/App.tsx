@@ -47,12 +47,49 @@ function App() {
   const [active, setActive] = useState('Tableau de bord')
   const [menuOpen, setMenuOpen] = useState(false)
   const [clientModal, setClientModal] = useState(false)
-  const [clients, setClients] = useState<Array<{id:number; name:string; type:string; ice:string; phone:string; email:string}>>([])
+  type Client = {id:string; name:string; type:string; ice:string | null; phone:string | null; email:string | null}
+  const [clients, setClients] = useState<Client[]>([])
+  const [clientsLoading, setClientsLoading] = useState(false)
+  const [clientsSaving, setClientsSaving] = useState(false)
+  const [clientsError, setClientsError] = useState('')
   const [clientForm, setClientForm] = useState({name:'', type:'Société', ice:'', phone:'', email:''})
   const [clientSearch, setClientSearch] = useState('')
-  const saveClient = (event: React.FormEvent<HTMLFormElement>) => {
+
+  useEffect(() => {
+    if (!session?.user.id) { setClients([]); return }
+    let active = true
+    const loadClients = async () => {
+      setClientsLoading(true)
+      setClientsError('')
+      const { data, error } = await supabase.from('clients').select('id,name,type,ice,phone,email').order('created_at', { ascending: false })
+      if (!active) return
+      if (error) setClientsError('Impossible de charger les clients. Vérifiez la connexion et les autorisations Supabase.')
+      else setClients((data ?? []) as Client[])
+      setClientsLoading(false)
+    }
+    void loadClients()
+    return () => { active = false }
+  }, [session?.user.id])
+
+  const saveClient = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    setClients(current => [...current, {...clientForm, id: Date.now()}])
+    if (!session?.user.id) return
+    setClientsSaving(true)
+    setClientsError('')
+    const { data, error } = await supabase.from('clients').insert({
+      owner_id: session.user.id,
+      name: clientForm.name.trim(),
+      type: clientForm.type,
+      ice: clientForm.ice.trim() || null,
+      phone: clientForm.phone.trim() || null,
+      email: clientForm.email.trim() || null,
+    }).select('id,name,type,ice,phone,email').single()
+    setClientsSaving(false)
+    if (error) {
+      setClientsError('Échec de l’enregistrement du client. Vérifiez les champs et réessayez.')
+      return
+    }
+    setClients(current => [data as Client, ...current])
     setClientForm({name:'', type:'Société', ice:'', phone:'', email:''})
     setClientModal(false)
   }
@@ -107,12 +144,12 @@ function App() {
           {active === 'Clients & entreprises' ? (
             <section className="panel clients-page">
               <div className="clients-toolbar"><div><h2>Répertoire des clients</h2><p>Gérez les entreprises et les personnes physiques du cabinet.</p></div><button className="primary-button" onClick={() => setClientModal(true)}><UserPlus size={17}/> Ajouter un client</button></div>
-              <div className="clients-summary"><div><strong>{clients.length}</strong><span>Client(s) dans cette session</span></div><div><strong>{clients.filter(c => c.type === 'Société').length}</strong><span>Sociétés</span></div><div><strong>{clients.filter(c => c.type === 'Personne physique').length}</strong><span>Personnes physiques</span></div></div>
+              <div className="clients-summary"><div><strong>{clients.length}</strong><span>Clients enregistrés</span></div><div><strong>{clients.filter(c => c.type === 'Société').length}</strong><span>Sociétés</span></div><div><strong>{clients.filter(c => c.type === 'Personne physique').length}</strong><span>Personnes physiques</span></div></div>
               <label className="client-search"><Search size={17}/><input value={clientSearch} onChange={e => setClientSearch(e.target.value)} placeholder="Rechercher par nom, ICE, téléphone..."/></label>
-              {clients.filter(c => [c.name,c.ice,c.phone,c.email].join(' ').toLowerCase().includes(clientSearch.toLowerCase())).length > 0 ? (
-                <div className="clients-table-wrap"><table className="clients-table"><thead><tr><th>Client</th><th>Type</th><th>ICE</th><th>Téléphone</th><th>Email</th></tr></thead><tbody>{clients.filter(c => [c.name,c.ice,c.phone,c.email].join(' ').toLowerCase().includes(clientSearch.toLowerCase())).map(c => <tr key={c.id}><td><strong>{c.name}</strong></td><td>{c.type}</td><td>{c.ice || '—'}</td><td>{c.phone || '—'}</td><td>{c.email || '—'}</td></tr>)}</tbody></table></div>
+              {clientsError && <p className="auth-error" role="alert">{clientsError}</p>}
+              {clientsLoading ? <div className="clients-empty"><p>Chargement des clients enregistrés…</p></div> : clients.filter(c => [c.name,c.ice ?? '',c.phone ?? '',c.email ?? ''].join(' ').toLowerCase().includes(clientSearch.toLowerCase())).length > 0 ? (
+                <div className="clients-table-wrap"><table className="clients-table"><thead><tr><th>Client</th><th>Type</th><th>ICE</th><th>Téléphone</th><th>Email</th></tr></thead><tbody>{clients.filter(c => [c.name,c.ice ?? '',c.phone ?? '',c.email ?? ''].join(' ').toLowerCase().includes(clientSearch.toLowerCase())).map(c => <tr key={c.id}><td><strong>{c.name}</strong></td><td>{c.type}</td><td>{c.ice || '—'}</td><td>{c.phone || '—'}</td><td>{c.email || '—'}</td></tr>)}</tbody></table></div>
               ) : <div className="clients-empty"><div className="empty-icon"><Users size={25}/></div><h3>{clientSearch ? 'Aucun résultat' : 'Aucun client pour le moment'}</h3><p>{clientSearch ? 'Essayez avec un autre terme de recherche.' : 'Commencez par ajouter votre premier client au répertoire.'}</p>{!clientSearch && <button className="primary-button" onClick={() => setClientModal(true)}><Plus size={17}/> Ajouter le premier client</button>}</div>}
-              <p className="session-warning">Mode de préparation : les clients saisis ici restent temporaires jusqu’à la connexion de Supabase. Ne saisissez pas encore de vraies données clients.</p>
             </section>
           ) : active === 'Tableau de bord' ? (
           <>
@@ -146,7 +183,7 @@ function App() {
           ) : <section className="panel coming-soon"><div className="empty-icon"><Settings size={24}/></div><h2>{active}</h2><p>Cette rubrique sera activée progressivement.</p></section>}
           <footer>© 2026 SMART COMPTA <span>Plateforme de gestion comptable et administrative</span></footer>
         </div>
-        {clientModal && <div className="modal-backdrop" onMouseDown={e => {if (e.target === e.currentTarget) setClientModal(false)}}><section className="client-modal" role="dialog" aria-modal="true" aria-labelledby="client-modal-title"><div className="modal-heading"><div><h2 id="client-modal-title">Ajouter un client</h2><p>Renseignez les informations principales.</p></div><button className="icon-button" onClick={() => setClientModal(false)} aria-label="Fermer"><X size={20}/></button></div><form onSubmit={saveClient}><label>Nom / Raison sociale *<input required autoFocus value={clientForm.name} onChange={e => setClientForm({...clientForm,name:e.target.value})} placeholder="Nom du client ou de l’entreprise"/></label><label>Type de client<select value={clientForm.type} onChange={e => setClientForm({...clientForm,type:e.target.value})}><option>Société</option><option>Personne physique</option></select></label><label>ICE<input value={clientForm.ice} onChange={e => setClientForm({...clientForm,ice:e.target.value})} placeholder="Identifiant commun de l’entreprise"/></label><div className="form-two-cols"><label>Téléphone<input value={clientForm.phone} onChange={e => setClientForm({...clientForm,phone:e.target.value})} placeholder="06..."/></label><label>Email<input type="email" value={clientForm.email} onChange={e => setClientForm({...clientForm,email:e.target.value})} placeholder="client@email.com"/></label></div><div className="modal-actions"><button type="button" className="cancel-button" onClick={() => setClientModal(false)}>Annuler</button><button type="submit" className="primary-button"><Plus size={16}/> Ajouter le client</button></div></form></section></div>}
+        {clientModal && <div className="modal-backdrop" onMouseDown={e => {if (e.target === e.currentTarget) setClientModal(false)}}><section className="client-modal" role="dialog" aria-modal="true" aria-labelledby="client-modal-title"><div className="modal-heading"><div><h2 id="client-modal-title">Ajouter un client</h2><p>Renseignez les informations principales.</p></div><button className="icon-button" onClick={() => setClientModal(false)} aria-label="Fermer"><X size={20}/></button></div><form onSubmit={saveClient}><label>Nom / Raison sociale *<input required autoFocus value={clientForm.name} onChange={e => setClientForm({...clientForm,name:e.target.value})} placeholder="Nom du client ou de l’entreprise"/></label><label>Type de client<select value={clientForm.type} onChange={e => setClientForm({...clientForm,type:e.target.value})}><option>Société</option><option>Personne physique</option></select></label><label>ICE<input value={clientForm.ice} onChange={e => setClientForm({...clientForm,ice:e.target.value})} placeholder="Identifiant commun de l’entreprise"/></label><div className="form-two-cols"><label>Téléphone<input value={clientForm.phone} onChange={e => setClientForm({...clientForm,phone:e.target.value})} placeholder="06..."/></label><label>Email<input type="email" value={clientForm.email} onChange={e => setClientForm({...clientForm,email:e.target.value})} placeholder="client@email.com"/></label></div><div className="modal-actions"><button type="button" className="cancel-button" onClick={() => setClientModal(false)}>Annuler</button><button type="submit" className="primary-button" disabled={clientsSaving}><Plus size={16}/> {clientsSaving ? 'Enregistrement…' : 'Ajouter le client'}</button></div></form></section></div>}
       </main>
     </div>
   )
