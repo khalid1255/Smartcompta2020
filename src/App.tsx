@@ -1,0 +1,105 @@
+import { useState } from 'react'
+import {
+  Activity, ArrowDownRight, ArrowUpRight, Bell, BookOpen, BriefcaseBusiness,
+  CalendarDays, ChevronDown, CircleHelp, FileCheck2, FileText, LayoutDashboard,
+  Menu, Search, Settings, ShieldCheck, Users, Wallet, X
+} from 'lucide-react'
+
+const navigation = [
+  { label: 'Tableau de bord', icon: LayoutDashboard },
+  { label: 'Clients & entreprises', icon: Users },
+  { label: 'Documents', icon: FileText },
+  { label: 'Calendrier fiscal', icon: CalendarDays },
+  { label: 'Catalogue & tarifs', icon: BookOpen },
+  { label: 'Devis & factures', icon: FileCheck2 },
+  { label: 'Gestion financière', icon: Wallet },
+  { label: 'Journal d’audit', icon: ShieldCheck },
+]
+
+const tasks = [
+  { title: 'Déclaration de TVA', detail: 'Société Atlas Services', date: 'Avant le 20 décembre', status: 'À traiter', tone: 'amber' },
+  { title: 'Dossier client à compléter', detail: 'Bureau d’études Al Amal', date: '16 décembre', status: 'En attente', tone: 'blue' },
+  { title: 'Facture FAC-2026-018', detail: 'Règlement reçu', date: '13 décembre', status: 'Payée', tone: 'green' },
+]
+
+function App() {
+  const [active, setActive] = useState('Tableau de bord')
+  const [menuOpen, setMenuOpen] = useState(false)
+
+  return (
+    <div className="app-shell">
+      <aside className={`sidebar ${menuOpen ? 'sidebar-open' : ''}`}>
+        <div className="brand">
+          <div className="brand-mark">SC</div>
+          <div><strong>SMART COMPTA</strong><span>GESTION & CONSEIL</span></div>
+          <button className="icon-button close-menu" onClick={() => setMenuOpen(false)} aria-label="Fermer le menu"><X size={19} /></button>
+        </div>
+        <div className="workspace-label">ESPACE CABINET</div>
+        <nav className="nav-list">
+          {navigation.map(({ label, icon: Icon }) => (
+            <button key={label} className={`nav-item ${active === label ? 'active' : ''}`} onClick={() => { setActive(label); setMenuOpen(false) }}>
+              <Icon size={18} strokeWidth={1.8} /><span>{label}</span>
+            </button>
+          ))}
+        </nav>
+        <div className="sidebar-bottom">
+          <div className="help-card"><div className="help-icon"><CircleHelp size={18} /></div><strong>Besoin d’aide ?</strong><p>Retrouvez les informations et l’assistance du cabinet.</p></div>
+          <button className="nav-item"><Settings size={18} /><span>Paramètres</span></button>
+          <div className="profile"><div className="avatar">SC</div><div className="profile-copy"><strong>Cabinet SMART COMPTA</strong><span>Administrateur</span></div><ChevronDown size={16} /></div>
+        </div>
+      </aside>
+
+      {menuOpen && <button className="mobile-scrim" onClick={() => setMenuOpen(false)} aria-label="Fermer le menu" />}
+      <main className="main-area">
+        <header className="topbar">
+          <div className="topbar-left">
+            <button className="icon-button menu-toggle" onClick={() => setMenuOpen(true)} aria-label="Ouvrir le menu"><Menu size={21} /></button>
+            <div className="breadcrumb">Espace cabinet <span>/</span> <strong>{active}</strong></div>
+          </div>
+          <div className="topbar-actions">
+            <label className="search-box"><Search size={17} /><input placeholder="Rechercher..." aria-label="Rechercher" /></label>
+            <button className="icon-button notification" aria-label="Notifications"><Bell size={19} /><i /></button>
+            <div className="top-avatar">SC</div>
+          </div>
+        </header>
+
+        <div className="content">
+          <div className="welcome-row">
+            <div><p className="eyebrow">LUNDI 14 DÉCEMBRE 2026</p><h1>{active === 'Tableau de bord' ? 'Bonjour, bienvenue !' : active}</h1><p className="subtitle">Voici un aperçu de l’activité de votre cabinet.</p></div>
+            <button className="primary-button"><FileText size={17} /> Nouveau document</button>
+          </div>
+
+          <section className="stats-grid">
+            <article className="stat-card"><div className="stat-top"><span>Clients actifs</span><span className="stat-icon purple"><Users size={19} /></span></div><strong>128</strong><div className="stat-foot positive"><ArrowUpRight size={15} /> +8,2 % <span>ce mois</span></div></article>
+            <article className="stat-card"><div className="stat-top"><span>Chiffre d’affaires</span><span className="stat-icon blue"><Wallet size={19} /></span></div><strong>48 650 <small>DH</small></strong><div className="stat-foot positive"><ArrowUpRight size={15} /> +12,5 % <span>ce mois</span></div></article>
+            <article className="stat-card"><div className="stat-top"><span>Factures en attente</span><span className="stat-icon orange"><FileText size={19} /></span></div><strong>12</strong><div className="stat-foot negative"><ArrowDownRight size={15} /> 3 <span>à relancer</span></div></article>
+            <article className="stat-card"><div className="stat-top"><span>Échéances fiscales</span><span className="stat-icon green"><CalendarDays size={19} /></span></div><strong>5</strong><div className="stat-foot muted"><Activity size={15} /> <span>dans les 15 jours</span></div></article>
+          </section>
+
+          <section className="dashboard-grid">
+            <article className="panel activity-panel">
+              <div className="panel-heading"><div><h2>Activité financière</h2><p>Suivi des encaissements du cabinet</p></div><button className="select-button">Cette année <ChevronDown size={15} /></button></div>
+              <div className="chart-summary"><strong>326 450 DH</strong><span className="positive"><ArrowUpRight size={15} /> 9,4 %</span></div>
+              <div className="chart-area">
+                <div className="chart-y"><span>80k</span><span>60k</span><span>40k</span><span>20k</span><span>0</span></div>
+                <div className="chart-main"><div className="chart-gridlines"><i /><i /><i /><i /><i /></div><div className="bars">{[42,58,48,72,61,84,68,92,73,86,65,96].map((h,i)=><div className="bar-wrap" key={i}><div className="bar" style={{height:`${h}%`}} /></div>)}</div><div className="chart-x"><span>Jan</span><span>Mar</span><span>Mai</span><span>Juil</span><span>Sep</span><span>Nov</span></div></div>
+              </div>
+            </article>
+            <article className="panel deadlines-panel">
+              <div className="panel-heading"><div><h2>Prochaines échéances</h2><p>Vos tâches à ne pas manquer</p></div><button className="text-button">Voir tout</button></div>
+              <div className="task-list">{tasks.map((task) => <div className="task" key={task.title}><div className={`task-dot ${task.tone}`} /><div className="task-copy"><strong>{task.title}</strong><span>{task.detail}</span><small>{task.date}</small></div><span className={`status ${task.tone}`}>{task.status}</span></div>)}</div>
+            </article>
+          </section>
+
+          <section className="bottom-grid">
+            <article className="panel quick-panel"><div className="panel-heading"><div><h2>Accès rapide</h2><p>Les actions les plus utilisées</p></div></div><div className="quick-actions"><button><span className="quick-icon purple"><Users size={19} /></span><b>Ajouter un client</b></button><button><span className="quick-icon blue"><FileText size={19} /></span><b>Créer un devis</b></button><button><span className="quick-icon green"><BriefcaseBusiness size={19} /></span><b>Suivi financier</b></button><button><span className="quick-icon orange"><CalendarDays size={19} /></span><b>Voir le calendrier</b></button></div></article>
+            <article className="panel security-panel"><div className="security-symbol"><ShieldCheck size={22} /></div><div><h2>Espace de gestion sécurisé</h2><p>Vos informations professionnelles seront centralisées dans un espace privé.</p><span className="security-note">Connexion sécurisée à configurer</span></div></article>
+          </section>
+          <footer>© 2026 SMART COMPTA <span>Plateforme de gestion comptable et administrative</span></footer>
+        </div>
+      </main>
+    </div>
+  )
+}
+
+export default App
